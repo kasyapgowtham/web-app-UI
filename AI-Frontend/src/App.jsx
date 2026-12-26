@@ -1,140 +1,383 @@
-import { useState } from 'react'
-import './App.css'
+import React, { useState } from "react";
+import axios from "axios";
 
-const API_URL = 'http://localhost:8000/generate'
+const API_BASE = "http://127.0.0.1:8000";
 
-function App() {
-  const [prompt, setPrompt] = useState('def ')
-  const [maxTokens, setMaxTokens] = useState(200)
-  const [temperature, setTemperature] = useState(0.8)
-  const [output, setOutput] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
+export default function App() {
+  const [mode, setMode] = useState("generate"); // "generate" | "fix"
+  const [input, setInput] = useState("");
+  const [maxTokens, setMaxTokens] = useState(1100);
+  const [temperature, setTemperature] = useState(0.2);
+  const [output, setOutput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
 
-  async function handleGenerate(e) {
-    e.preventDefault()
-    setLoading(true)
-    setError('')
-    setCopied(false)
+  const isFix = mode === "fix";
+  const accent = isFix ? "#10b981" : "#0ea5e9";
+
+  const handleModeChange = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+    setOutput("");
+    setTemperature(nextMode === "fix" ? 0.1 : 0.2);
+  };
+
+  const handleSubmit = async () => {
+    if (!input.trim()) return;
+    setLoading(true);
+    setError("");
+    setOutput("");
 
     try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          max_new_tokens: Number(maxTokens),
-          temperature: Number(temperature),
-        }),
-      })
+      const url = isFix ? `${API_BASE}/fix` : `${API_BASE}/generate`;
+      const payload = isFix
+        ? { code: input, max_new_tokens: Number(maxTokens), temperature: Number(temperature) }
+        : { prompt: input, max_new_tokens: Number(maxTokens), temperature: Number(temperature) };
 
-      if (!response.ok) {
-        throw new Error(`API returned status ${response.status}`)
-      }
-
-      const data = await response.json()
-      setOutput(data.output)
+      const res = await axios.post(url, payload);
+      setOutput(res.data.output || "");
     } catch (err) {
       setError(
-        err.message || 'Could not reach the backend. Make sure uvicorn is running on port 8000.'
-      )
+        err.response?.data?.detail ||
+          err.message ||
+          "Failed to reach backend at http://127.0.0.1:8000"
+      );
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
-  function handleCopy() {
-    if (!output) return
-    navigator.clipboard.writeText(output)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
+  const handleCopy = async () => {
+    if (!output) return;
+    await navigator.clipboard.writeText(output);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
-    <div className="app">
-      <header className="header">
-        <div>
-          <h1>MyOwnModel</h1>
-          <p className="subtitle">Custom MiniGPT Code Generator Playground</p>
-        </div>
-        <span className="badge">PyTorch · FastAPI · React</span>
-      </header>
+    <div style={styles.page}>
+      <div style={styles.container}>
+        {/* Header */}
+        <header style={styles.header}>
+          <div>
+            <h1 style={styles.title}>MyOwnModel</h1>
+            <p style={styles.subtitle}>Lift React ADA Generator &amp; Auditor Playground</p>
+          </div>
+          <span style={styles.badge}>Ollama · FastAPI · React</span>
+        </header>
 
-      <main className="grid">
-        <form className="card" onSubmit={handleGenerate}>
-          <label htmlFor="prompt">Prompt</label>
-          <textarea
-            id="prompt"
-            rows={4}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Start typing code, e.g. def "
-          />
+        {/* Main Grid */}
+        <div style={styles.grid}>
+          {/* Left Panel */}
+          <div style={styles.card}>
+            {/* Mode Toggle */}
+            <div style={styles.toggleWrap}>
+              <button
+                type="button"
+                onClick={() => handleModeChange("generate")}
+                style={{
+                  ...styles.toggleBtn,
+                  backgroundColor: !isFix ? "#0ea5e9" : "transparent",
+                  color: !isFix ? "#082f49" : "#94a3b8",
+                }}
+              >
+                Generate
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeChange("fix")}
+                style={{
+                  ...styles.toggleBtn,
+                  backgroundColor: isFix ? "#10b981" : "transparent",
+                  color: isFix ? "#022c22" : "#94a3b8",
+                }}
+              >
+                Fix ADA
+              </button>
+            </div>
 
-          <div className="controls">
-            <div className="control">
-              <div className="control-label">
-                <label htmlFor="tokens">Max New Tokens</label>
-                <span>{maxTokens}</span>
-              </div>
-             <input
-                id="tokens"
-                type="range"
-                min={100}
-                max={2048}
-                step={50}
-                value={maxTokens}
-                onChange={(e) => setMaxTokens(e.target.value)}
+            {/* Prompt / Code Input */}
+            <div style={styles.field}>
+              <label style={styles.label}>
+                {isFix ? "Paste Lift JSX Code to Audit" : "Prompt"}
+              </label>
+              <textarea
+                rows={isFix ? 9 : 6}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={
+                  isFix
+                    ? '<UX click="{del}" symbol="far fa-trash-alt" type="button"/>'
+                    : "Build an ADA compliant date field with error message"
+                }
+                style={styles.textarea}
               />
             </div>
 
-            <div className="control">
-              <div className="control-label">
-                <label htmlFor="temperature">Temperature</label>
-                <span>{Number(temperature).toFixed(1)}</span>
+            {/* Max Tokens */}
+            <div style={styles.field}>
+              <div style={styles.sliderHeader}>
+                <span>Max New Tokens</span>
+                <span style={styles.sliderVal}>{maxTokens}</span>
               </div>
               <input
-                id="temperature"
                 type="range"
-                min={0.1}
-                max={2.0}
+                min={128}
+                max={2048}
+                step={32}
+                value={maxTokens}
+                onChange={(e) => setMaxTokens(e.target.value)}
+                style={{ ...styles.range, accentColor: accent }}
+              />
+            </div>
+
+            {/* Temperature */}
+            <div style={styles.field}>
+              <div style={styles.sliderHeader}>
+                <span>Temperature</span>
+                <span style={styles.sliderVal}>{Number(temperature).toFixed(1)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
                 step={0.1}
                 value={temperature}
                 onChange={(e) => setTemperature(e.target.value)}
+                style={{ ...styles.range, accentColor: accent }}
               />
             </div>
-          </div>
 
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Generating...' : 'Generate Code'}
-          </button>
-
-          {error && <p className="error">{error}</p>}
-        </form>
-
-        <section className="card output-card">
-          <div className="output-header">
-            <label>Generated Output</label>
+            {/* Submit Button */}
             <button
               type="button"
-              className="btn-secondary"
-              onClick={handleCopy}
-              disabled={!output}
+              onClick={handleSubmit}
+              disabled={loading || !input.trim()}
+              style={{
+                ...styles.submitBtn,
+                backgroundColor: accent,
+                color: isFix ? "#022c22" : "#082f49",
+                opacity: loading || !input.trim() ? 0.55 : 1,
+                cursor: loading || !input.trim() ? "not-allowed" : "pointer",
+              }}
             >
-              {copied ? 'Copied!' : 'Copy'}
+              {loading
+                ? isFix
+                  ? "Auditing..."
+                  : "Generating..."
+                : isFix
+                ? "Audit & Fix Code"
+                : "Generate Code"}
             </button>
           </div>
 
-          <pre className="code-output">
-            <code>
-              {output || '// Your generated code will appear here...'}
-            </code>
-          </pre>
-        </section>
-      </main>
+          {/* Right Panel */}
+          <div style={{ ...styles.card, display: "flex", flexDirection: "column" }}>
+            <div style={styles.outputHeader}>
+              <h2 style={styles.outputTitle}>
+                {isFix ? "ADA Audit & Fixed Code" : "Generated Output"}
+              </h2>
+              <button
+                type="button"
+                onClick={handleCopy}
+                disabled={!output}
+                style={{
+                  ...styles.copyBtn,
+                  opacity: output ? 1 : 0.45,
+                  cursor: output ? "pointer" : "not-allowed",
+                }}
+              >
+                {copied ? "Copied!" : "Copy"}
+              </button>
+            </div>
+
+            {error && <div style={styles.errorBox}>{error}</div>}
+
+            <pre style={styles.outputBox}>
+              {output ||
+                (loading
+                  ? "Thinking..."
+                  : isFix
+                  ? "Paste a Lift JSX snippet on the left and click Audit & Fix Code."
+                  : "Enter a prompt on the left and click Generate Code.")}
+            </pre>
+          </div>
+        </div>
+      </div>
     </div>
-  )
+  );
 }
 
-export default App
+const styles = {
+  page: {
+    minHeight: "100vh",
+    backgroundColor: "#0b1120",
+    color: "#f1f5f9",
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    padding: "28px 24px",
+    boxSizing: "border-box",
+  },
+  container: {
+    maxWidth: "1200px",
+    margin: "0 auto",
+  },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: "24px",
+    flexWrap: "wrap",
+    gap: "12px",
+  },
+  title: {
+    margin: 0,
+    fontSize: "26px",
+    fontWeight: 700,
+    letterSpacing: "-0.02em",
+    color: "#f8fafc",
+  },
+  subtitle: {
+    margin: "4px 0 0",
+    fontSize: "14px",
+    color: "#94a3b8",
+  },
+  badge: {
+    fontSize: "12px",
+    fontWeight: 500,
+    padding: "6px 14px",
+    borderRadius: "999px",
+    backgroundColor: "#1e293b",
+    color: "#7dd3fc",
+    border: "1px solid #334155",
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "340px 1fr",
+    gap: "20px",
+    alignItems: "stretch",
+  },
+  card: {
+    backgroundColor: "#111827",
+    border: "1px solid #1e293b",
+    borderRadius: "14px",
+    padding: "20px",
+    boxSizing: "border-box",
+    boxShadow: "0 10px 30px rgba(0, 0, 0, 0.25)",
+  },
+  toggleWrap: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    gap: "6px",
+    padding: "5px",
+    backgroundColor: "#0b1120",
+    border: "1px solid #1e293b",
+    borderRadius: "10px",
+    marginBottom: "20px",
+  },
+  toggleBtn: {
+    border: "none",
+    borderRadius: "7px",
+    padding: "9px 12px",
+    fontSize: "13px",
+    fontWeight: 600,
+    cursor: "pointer",
+    transition: "all 0.15s ease",
+  },
+  field: {
+    marginBottom: "18px",
+  },
+  label: {
+    display: "block",
+    fontSize: "13px",
+    fontWeight: 500,
+    color: "#cbd5e1",
+    marginBottom: "8px",
+  },
+  textarea: {
+    width: "100%",
+    boxSizing: "border-box",
+    backgroundColor: "#0b1120",
+    color: "#f8fafc",
+    border: "1px solid #334155",
+    borderRadius: "10px",
+    padding: "12px",
+    fontSize: "13px",
+    lineHeight: 1.5,
+    fontFamily: "'Cascadia Code', 'Fira Code', Consolas, monospace",
+    resize: "vertical",
+    outline: "none",
+  },
+  sliderHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    fontSize: "13px",
+    color: "#cbd5e1",
+    marginBottom: "6px",
+  },
+  sliderVal: {
+    color: "#f8fafc",
+    fontWeight: 600,
+    fontFamily: "Consolas, monospace",
+  },
+  range: {
+    width: "100%",
+    cursor: "pointer",
+  },
+  submitBtn: {
+    width: "100%",
+    border: "none",
+    borderRadius: "10px",
+    padding: "11px 16px",
+    fontSize: "14px",
+    fontWeight: 700,
+    marginTop: "6px",
+    transition: "opacity 0.15s ease",
+  },
+  outputHeader: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: "12px",
+  },
+  outputTitle: {
+    margin: 0,
+    fontSize: "15px",
+    fontWeight: 600,
+    color: "#e2e8f0",
+  },
+  copyBtn: {
+    fontSize: "12px",
+    fontWeight: 500,
+    padding: "6px 12px",
+    borderRadius: "7px",
+    border: "1px solid #334155",
+    backgroundColor: "#1e293b",
+    color: "#e2e8f0",
+  },
+  errorBox: {
+    marginBottom: "12px",
+    padding: "10px 14px",
+    borderRadius: "8px",
+    backgroundColor: "rgba(127, 29, 29, 0.45)",
+    border: "1px solid #991b1b",
+    color: "#fca5a5",
+    fontSize: "13px",
+  },
+  outputBox: {
+    flex: 1,
+    minHeight: "400px",
+    maxHeight: "65vh",
+    margin: 0,
+    padding: "16px",
+    borderRadius: "10px",
+    backgroundColor: "#0b1120",
+    border: "1px solid #1e293b",
+    color: "#e2e8f0",
+    fontSize: "13px",
+    lineHeight: 1.6,
+    fontFamily: "'Cascadia Code', 'Fira Code', Consolas, monospace",
+    overflow: "auto",
+    whiteSpace: "pre-wrap",
+  },
+};
