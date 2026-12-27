@@ -4,22 +4,29 @@ import axios from "axios";
 const API_BASE = "http://127.0.0.1:8000";
 
 export default function App() {
-  const [mode, setMode] = useState("generate"); // "generate" | "fix"
+  const [mode, setMode] = useState("auto"); // "auto" | "generate" | "fix"
   const [input, setInput] = useState("");
   const [maxTokens, setMaxTokens] = useState(1100);
   const [temperature, setTemperature] = useState(0.2);
   const [output, setOutput] = useState("");
+  const [detectedMode, setDetectedMode] = useState("");
+  const [detectedFile, setDetectedFile] = useState("");
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
+  const isAuto = mode === "auto";
   const isFix = mode === "fix";
-  const accent = isFix ? "#10b981" : "#0ea5e9";
+
+  const accent = isAuto ? "#a855f7" : isFix ? "#10b981" : "#0ea5e9";
+  const accentText = isAuto ? "#faf5ff" : isFix ? "#022c22" : "#082f49";
 
   const handleModeChange = (nextMode) => {
     setMode(nextMode);
     setError("");
     setOutput("");
+    setDetectedMode("");
+    setDetectedFile("");
     setTemperature(nextMode === "fix" ? 0.1 : 0.2);
   };
 
@@ -28,15 +35,39 @@ export default function App() {
     setLoading(true);
     setError("");
     setOutput("");
+    setDetectedMode("");
+    setDetectedFile("");
 
     try {
-      const url = isFix ? `${API_BASE}/fix` : `${API_BASE}/generate`;
-      const payload = isFix
-        ? { code: input, max_new_tokens: Number(maxTokens), temperature: Number(temperature) }
-        : { prompt: input, max_new_tokens: Number(maxTokens), temperature: Number(temperature) };
+      let url = `${API_BASE}/generate`;
+      let payload = {
+        prompt: input,
+        max_new_tokens: Number(maxTokens),
+        temperature: Number(temperature),
+      };
+
+      if (mode === "auto") {
+        url = `${API_BASE}/auto`;
+        payload = {
+          input,
+          max_new_tokens: Number(maxTokens),
+          temperature: Number(temperature),
+        };
+      } else if (mode === "fix") {
+        url = `${API_BASE}/fix`;
+        payload = {
+          code: input,
+          max_new_tokens: Number(maxTokens),
+          temperature: Number(temperature),
+        };
+      }
 
       const res = await axios.post(url, payload);
       setOutput(res.data.output || "");
+      if (mode === "auto" && res.data.mode) {
+        setDetectedMode(res.data.mode);
+        setDetectedFile(res.data.file_path || "");
+      }
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -55,6 +86,41 @@ export default function App() {
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const getLabel = () => {
+    if (isAuto) return "Prompt, JSX Code, or File Path";
+    if (isFix) return "Paste Lift JSX Code to Audit";
+    return "Prompt";
+  };
+
+  const getPlaceholder = () => {
+    if (isAuto) {
+      return (
+        "Examples:\n" +
+        "• Build an ADA compliant date field with error message\n" +
+        '• <UX click="{del}" symbol="far fa-trash-alt" type="button"/>\n' +
+        "• C:\\path\\to\\MyPage.jsx"
+      );
+    }
+    if (isFix) {
+      return '<UX click="{del}" symbol="far fa-trash-alt" type="button"/>';
+    }
+    return "Build an ADA compliant date field with error message";
+  };
+
+  const getButtonText = () => {
+    if (loading) {
+      if (isAuto) return "Running...";
+      return isFix ? "Auditing..." : "Generating...";
+    }
+    if (isAuto) return "Run Auto";
+    return isFix ? "Audit & Fix Code" : "Generate Code";
+  };
+
+  const getOutputTitle = () => {
+    if (isAuto) return "Auto Output";
+    return isFix ? "ADA Audit & Fixed Code" : "Generated Output";
+  };
+
   return (
     <div style={styles.page}>
       <div style={styles.container}>
@@ -71,15 +137,26 @@ export default function App() {
         <div style={styles.grid}>
           {/* Left Panel */}
           <div style={styles.card}>
-            {/* Mode Toggle */}
+            {/* 3-Tab Mode Toggle */}
             <div style={styles.toggleWrap}>
+              <button
+                type="button"
+                onClick={() => handleModeChange("auto")}
+                style={{
+                  ...styles.toggleBtn,
+                  backgroundColor: isAuto ? "#a855f7" : "transparent",
+                  color: isAuto ? "#faf5ff" : "#94a3b8",
+                }}
+              >
+                Auto
+              </button>
               <button
                 type="button"
                 onClick={() => handleModeChange("generate")}
                 style={{
                   ...styles.toggleBtn,
-                  backgroundColor: !isFix ? "#0ea5e9" : "transparent",
-                  color: !isFix ? "#082f49" : "#94a3b8",
+                  backgroundColor: mode === "generate" ? "#0ea5e9" : "transparent",
+                  color: mode === "generate" ? "#082f49" : "#94a3b8",
                 }}
               >
                 Generate
@@ -97,20 +174,14 @@ export default function App() {
               </button>
             </div>
 
-            {/* Prompt / Code Input */}
+            {/* Prompt / Code / Path Input */}
             <div style={styles.field}>
-              <label style={styles.label}>
-                {isFix ? "Paste Lift JSX Code to Audit" : "Prompt"}
-              </label>
+              <label style={styles.label}>{getLabel()}</label>
               <textarea
-                rows={isFix ? 9 : 6}
+                rows={isFix || isAuto ? 8 : 6}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={
-                  isFix
-                    ? '<UX click="{del}" symbol="far fa-trash-alt" type="button"/>'
-                    : "Build an ADA compliant date field with error message"
-                }
+                placeholder={getPlaceholder()}
                 style={styles.textarea}
               />
             </div>
@@ -157,27 +228,27 @@ export default function App() {
               style={{
                 ...styles.submitBtn,
                 backgroundColor: accent,
-                color: isFix ? "#022c22" : "#082f49",
+                color: accentText,
                 opacity: loading || !input.trim() ? 0.55 : 1,
                 cursor: loading || !input.trim() ? "not-allowed" : "pointer",
               }}
             >
-              {loading
-                ? isFix
-                  ? "Auditing..."
-                  : "Generating..."
-                : isFix
-                ? "Audit & Fix Code"
-                : "Generate Code"}
+              {getButtonText()}
             </button>
           </div>
 
           {/* Right Panel */}
           <div style={{ ...styles.card, display: "flex", flexDirection: "column" }}>
             <div style={styles.outputHeader}>
-              <h2 style={styles.outputTitle}>
-                {isFix ? "ADA Audit & Fixed Code" : "Generated Output"}
-              </h2>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <h2 style={styles.outputTitle}>{getOutputTitle()}</h2>
+                {detectedMode && (
+                  <span style={styles.detectedBadge}>
+                    Detected: {detectedMode.toUpperCase()}
+                    {detectedFile ? ` (${detectedFile})` : ""}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleCopy}
@@ -198,6 +269,8 @@ export default function App() {
               {output ||
                 (loading
                   ? "Thinking..."
+                  : isAuto
+                  ? "Paste a prompt, a Lift JSX snippet, or a local file path on the left and click Run Auto."
                   : isFix
                   ? "Paste a Lift JSX snippet on the left and click Audit & Fix Code."
                   : "Enter a prompt on the left and click Generate Code.")}
@@ -267,7 +340,7 @@ const styles = {
   },
   toggleWrap: {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr",
+    gridTemplateColumns: "1fr 1fr 1fr",
     gap: "6px",
     padding: "5px",
     backgroundColor: "#0b1120",
@@ -278,7 +351,7 @@ const styles = {
   toggleBtn: {
     border: "none",
     borderRadius: "7px",
-    padding: "9px 12px",
+    padding: "9px 8px",
     fontSize: "13px",
     fontWeight: 600,
     cursor: "pointer",
@@ -339,12 +412,22 @@ const styles = {
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: "12px",
+    gap: "12px",
   },
   outputTitle: {
     margin: 0,
     fontSize: "15px",
     fontWeight: 600,
     color: "#e2e8f0",
+  },
+  detectedBadge: {
+    fontSize: "11px",
+    fontWeight: 600,
+    padding: "3px 9px",
+    borderRadius: "999px",
+    backgroundColor: "rgba(168, 85, 247, 0.18)",
+    color: "#d8b4fe",
+    border: "1px solid rgba(168, 85, 247, 0.45)",
   },
   copyBtn: {
     fontSize: "12px",
